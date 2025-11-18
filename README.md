@@ -1,119 +1,292 @@
-Your output shows **the exact cause** of the Docker “Bus error (core dumped)”:
+# Inclusive Knowledge Hub
 
-# ❌ **Your C: drive is 99% full**
+An AI-powered multimodal search, memory, and recommendation system built on **Qdrant** vector database. This project addresses the societal challenge of **accessibility and inclusive education** by enabling intelligent search and discovery across diverse content types.
 
-```
-C:\   238G total  
-      235G used  
-      3.0G free  → **99% usage**
-```
+## Societal Challenge Addressed
 
-Docker Desktop **stores ALL images, layers, builds, and WSL2 virtual disks on C:**
-When C: drops under ~5–10 GB free, **Docker crashes with Bus errors, WSL errors, and BuildKit failures**.
+**Accessibility & Inclusive Education**: Making information accessible to everyone regardless of their learning style, abilities, or preferred content format. The system enables:
 
-This is why your builds fail during the “exporting layers” step — it’s writing several GB, but the disk is full.
+- **Cross-modal search**: Find information whether it's in documents, images, code, audio, or video
+- **Semantic understanding**: Search by meaning, not just keywords
+- **Memory & context**: Agent remembers conversations and learns user preferences
+- **Content transcription**: Automatically transcribes audio/video for accessibility
 
----
+## Features
 
-# ✅ **100% confirmed solution: Free space on C:**
+- **Multimodal Data Processing**
+  - Documents (PDF, DOCX, TXT, Markdown)
+  - Images (with OCR text extraction)
+  - Source code (Python, JavaScript, Java, etc.)
+  - Audio (with transcription)
+  - Video (frame extraction + transcription)
 
-You need at least **15–20 GB free** for large images.
+- **AI Agent Capabilities**
+  - Semantic search across all content types
+  - Long-term memory using Qdrant
+  - Personalized recommendations
+  - Question answering with sources
 
----
+- **MCP Server Integration**
+  - Compatible with [Qdrant MCP Server](https://github.com/qdrant/mcp-server-qdrant)
+  - Easy integration with AI assistants
 
-# 👉 What to delete (safe options)
+## Quick Start
 
-### **1. Delete old Docker images + containers**
+### Prerequisites
 
-Inside WSL:
+- Docker and Docker Compose
+- Python 3.11+ (for local development)
+- Optional: OpenAI or Anthropic API key (for LLM features)
 
-```bash
-docker system prune -a
-docker volume prune
-docker builder prune
-```
-
-This can free **10–30 GB** if you build large images.
-
----
-
-### **2. Delete the Docker WSL disk**
-
-Docker Desktop stores a huge "ext4.vhdx" in:
-
-```
-C:\Users\<your_user>\AppData\Local\Docker\wsl\data\ext4.vhdx
-```
-
-Often > 20–60 GB.
-
-If you can afford to lose Docker data:
-
-1. Quit Docker Desktop
-2. Delete (or move) that file
-3. Restart Docker Desktop (it recreates it empty)
-
-This frees tens of GB.
-
----
-
-### **3. Clean Windows temp**
-
-Run:
-
-```
-cleanmgr
-```
-
-Or Settings → System → Storage → **Temporary Files**
-Check:
-
-* Windows Update Cache
-* Temp Files
-* Recycle Bin
-* Delivery Optimization
-
----
-
-### **4. Uninstall large unused apps on Windows**
-
-Games, Adobe apps, VS builds, etc.
-
----
-
-# Optional: Move Docker storage OFF C: drive
-
-If you have another disk (D:, E:, etc.):
-
-### Docker Desktop → Settings → **Resources → Advanced → Disk Image Location**
-
-Move it to a different drive (very recommended for WSL2 users).
-
----
-
-# After freeing space
-
-Restart everything:
+### 1. Start Qdrant
 
 ```bash
-wsl --shutdown
+# Pull and run Qdrant
+docker pull qdrant/qdrant
+
+docker run -p 6333:6333 -p 6334:6334 \
+    -v "$(pwd)/qdrant_storage:/qdrant/storage:z" \
+    qdrant/qdrant
 ```
 
-Then:
+### 2. Run with Docker Compose
 
 ```bash
-docker compose -f docker-compose.dev.yml build
+# Copy environment file
+cp .env.example .env
+
+# Edit .env with your API keys (optional but recommended)
+# OPENAI_API_KEY=your-key-here
+
+# Start all services
+docker compose up -d
+
+# View logs
+docker compose logs -f knowledge-hub
 ```
 
-Your build should work normally.
+### 3. Access the API
+
+- **API**: http://localhost:8000
+- **API Docs**: http://localhost:8000/docs
+- **Qdrant UI**: http://localhost:6333/dashboard
+
+## Usage
+
+### Python SDK
+
+```python
+from src.agent.knowledge_agent import KnowledgeAgent
+
+# Initialize agent
+agent = KnowledgeAgent()
+
+# Ingest a document
+result = agent.ingest("/path/to/document.pdf")
+print(f"Ingested: {result['id']}")
+
+# Search across all content
+results = agent.search("accessibility best practices")
+for item in results['results']:
+    print(f"{item['content_type']}: {item['score']:.3f}")
+
+# Ask a question
+answer = agent.ask("What are the key principles of accessible design?")
+print(answer['answer'])
+
+# Teach the agent
+agent.learn("WCAG guidelines help ensure web accessibility", category="fact")
+```
+
+### REST API
+
+```bash
+# Health check
+curl http://localhost:8000/health
+
+# Upload a file
+curl -X POST http://localhost:8000/upload \
+  -F "file=@document.pdf"
+
+# Search
+curl -X POST http://localhost:8000/search \
+  -H "Content-Type: application/json" \
+  -d '{"query": "vector search", "limit": 5}'
+
+# Ask a question
+curl -X POST http://localhost:8000/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question": "How does semantic search work?"}'
+
+# Get recommendations
+curl -X POST http://localhost:8000/recommendations \
+  -H "Content-Type: application/json" \
+  -d '{"item_id": "abc123", "content_type": "document", "limit": 5}'
+```
+
+## MCP Server Integration
+
+Configure the Qdrant MCP server for use with AI assistants:
+
+```json
+{
+  "mcpServers": {
+    "qdrant": {
+      "command": "uvx",
+      "args": ["mcp-server-qdrant"],
+      "env": {
+        "QDRANT_URL": "http://localhost:6333",
+        "COLLECTION_NAME": "knowledge_hub"
+      }
+    }
+  }
+}
+```
+
+## Project Structure
+
+```
+├── config/
+│   ├── settings.py          # Application configuration
+│   └── mcp_config.json       # MCP server configuration
+├── src/
+│   ├── core/
+│   │   ├── vector_store.py   # Qdrant operations
+│   │   └── embeddings.py     # Embedding generation
+│   ├── processors/
+│   │   ├── document_processor.py
+│   │   ├── image_processor.py
+│   │   ├── code_processor.py
+│   │   ├── audio_processor.py
+│   │   └── video_processor.py
+│   ├── agent/
+│   │   ├── knowledge_agent.py  # Main AI agent
+│   │   └── memory.py           # Memory system
+│   └── api/
+│       └── main.py           # FastAPI application
+├── examples/
+│   ├── quickstart.py         # Basic usage demo
+│   ├── multimodal_demo.py    # Multimodal ingestion
+│   └── api_client.py         # API client examples
+├── docker-compose.yml
+├── Dockerfile
+└── requirements.txt
+```
+
+## API Endpoints
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/health` | GET | Health check |
+| `/upload` | POST | Upload and ingest file |
+| `/search` | POST | Search knowledge base |
+| `/ask` | POST | Ask a question |
+| `/learn` | POST | Teach new information |
+| `/recommendations` | POST | Get recommendations |
+| `/memory/recall` | GET | Recall memories |
+| `/status` | GET | System status |
+| `/collections` | GET | List collections |
+
+## Configuration
+
+### Environment Variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `QDRANT_HOST` | Qdrant server host | `localhost` |
+| `QDRANT_PORT` | Qdrant server port | `6333` |
+| `OPENAI_API_KEY` | OpenAI API key | - |
+| `ANTHROPIC_API_KEY` | Anthropic API key | - |
+| `EMBEDDING_MODEL` | Text embedding model | `sentence-transformers/all-MiniLM-L6-v2` |
+
+## Examples
+
+Run the example scripts:
+
+```bash
+# Quick start demo
+python examples/quickstart.py
+
+# Multimodal ingestion demo
+python examples/multimodal_demo.py
+
+# API client demo (requires running server)
+python examples/api_client.py
+```
+
+## Development
+
+### Local Setup
+
+```bash
+# Create virtual environment
+python -m venv venv
+source venv/bin/activate
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Run the API server
+uvicorn src.api.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+### Testing
+
+```bash
+# Run tests
+pytest tests/
+
+# Run with coverage
+pytest --cov=src tests/
+```
+
+## Architecture
+
+```
+┌─────────────────┐     ┌─────────────────┐
+│   API Layer     │     │   MCP Server    │
+│   (FastAPI)     │     │   (Qdrant)      │
+└────────┬────────┘     └────────┬────────┘
+         │                       │
+         └───────────┬───────────┘
+                     │
+              ┌──────▼──────┐
+              │   Knowledge │
+              │    Agent    │
+              └──────┬──────┘
+                     │
+    ┌────────┬───────┼───────┬────────┐
+    │        │       │       │        │
+┌───▼───┐┌───▼───┐┌──▼──┐┌───▼───┐┌───▼───┐
+│ Docs  ││ Image ││Code ││ Audio ││ Video │
+│Process││Process││Proc ││Process││Process│
+└───┬───┘└───┬───┘└──┬──┘└───┬───┘└───┬───┘
+    │        │       │       │        │
+    └────────┴───────┼───────┴────────┘
+                     │
+              ┌──────▼──────┐
+              │   Qdrant    │
+              │   Vector DB │
+              └─────────────┘
+```
+
+## Contributing
+
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Submit a pull request
+
+## License
+
+MIT License - see LICENSE file for details.
+
+## Acknowledgments
+
+- [Qdrant](https://qdrant.tech/) - Vector search engine
+- [Sentence Transformers](https://www.sbert.net/) - Embedding models
+- [FastAPI](https://fastapi.tiangolo.com/) - API framework
 
 ---
 
-# If you want, I can help you:
-
-* locate large folders
-* find big Docker files
-* configure Docker to use another disk
-* compress your WSL2 virtual disk
-
-Just tell me.
+Built for the Qdrant AI Agent Challenge - Addressing accessibility and inclusive education through AI-powered multimodal search.
